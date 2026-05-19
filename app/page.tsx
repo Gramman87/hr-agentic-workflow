@@ -1,65 +1,212 @@
-import Image from "next/image";
+"use client";
+
+import { useState, useRef, useEffect } from "react";
+
+type ToolCall = { name: string; input: Record<string, unknown>; result: unknown };
+type Message = { role: "user" | "assistant"; content: string; tool_calls?: ToolCall[] };
+
+const TOOL_LABELS: Record<string, string> = {
+  search_employees: "Employee Search",
+  get_employee_details: "Employee Details",
+  get_department_summary: "Department Summary",
+  analyze_compensation: "Compensation Analysis",
+  get_retention_risks: "Retention Risks",
+  check_pto: "PTO Check",
+  search_policies: "Policy Search",
+  get_org_chart: "Org Chart",
+};
+
+const EXAMPLES = [
+  "Who are the retention risks in Engineering?",
+  "What's our PTO usage across the company? Anyone at risk of burnout?",
+  "Compare compensation across departments for IC3 level",
+  "What's the promotion policy? Who's eligible right now?",
+  "Show me the org chart for the Sales team",
+  "What's our remote work policy and who's currently fully remote?",
+];
 
 export default function Home() {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [expandedTool, setExpandedTool] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, loading]);
+
+  const send = async (text?: string) => {
+    const msg = text ?? input.trim();
+    if (!msg || loading) return;
+    setInput("");
+
+    const userMsg: Message = { role: "user", content: msg };
+    const updated = [...messages, userMsg];
+    setMessages(updated);
+    setLoading(true);
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: updated.map((m) => ({ role: m.role, content: m.content })),
+        }),
+      });
+      const data = await res.json();
+      if (data.error) {
+        setMessages([...updated, { role: "assistant", content: `Error: ${data.error}` }]);
+      } else {
+        setMessages([...updated, { role: "assistant", content: data.response, tool_calls: data.tool_calls }]);
+      }
+    } catch {
+      setMessages([...updated, { role: "assistant", content: "Failed to reach the agent. Please try again." }]);
+    }
+    setLoading(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    }
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="min-h-screen flex flex-col bg-[#0a0a0f]">
+      {/* Header */}
+      <header className="border-b border-white/[0.06] px-6 py-4 flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 flex items-center justify-center">
+            <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+          </div>
+          <div>
+            <h1 className="text-sm font-bold text-white">HR Operations Agent</h1>
+            <p className="text-xs text-gray-600">Acme Corp &middot; 30 employees &middot; 8 tools</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-gray-600 border border-white/[0.06] rounded-full px-3 py-1">Powered by Claude</span>
+        </div>
+      </header>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-3xl mx-auto px-6 py-8">
+          {messages.length === 0 && (
+            <div className="space-y-8">
+              <div className="text-center pt-12">
+                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-600/20 to-fuchsia-600/20 border border-violet-500/20 flex items-center justify-center mx-auto mb-6">
+                  <svg className="w-8 h-8 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.455 2.456L21.75 6l-1.036.259a3.375 3.375 0 00-2.455 2.456z" /></svg>
+                </div>
+                <h2 className="text-2xl font-bold text-white mb-2">HR Operations Agent</h2>
+                <p className="text-gray-500 max-w-md mx-auto">
+                  Ask questions about employees, compensation, PTO, policies, org structure, and retention risks. The agent uses tools to query data and surface insights.
+                </p>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                {EXAMPLES.map((ex) => (
+                  <button
+                    key={ex}
+                    onClick={() => send(ex)}
+                    className="text-left text-sm text-gray-400 bg-white/[0.03] border border-white/[0.06] rounded-xl px-4 py-3 hover:border-violet-500/30 hover:text-white transition-colors"
+                  >
+                    {ex}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {messages.map((msg, i) => (
+            <div key={i} className={`mb-6 ${msg.role === "user" ? "flex justify-end" : ""}`}>
+              {msg.role === "user" ? (
+                <div className="bg-violet-600/20 border border-violet-500/20 rounded-2xl rounded-tr-md px-5 py-3 max-w-lg">
+                  <p className="text-sm text-white whitespace-pre-wrap">{msg.content}</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {/* Tool calls */}
+                  {msg.tool_calls && msg.tool_calls.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-2">
+                      {msg.tool_calls.map((tc, j) => {
+                        const key = `${i}-${j}`;
+                        const isExpanded = expandedTool === key;
+                        return (
+                          <div key={j} className="w-full">
+                            <button
+                              onClick={() => setExpandedTool(isExpanded ? null : key)}
+                              className="flex items-center gap-2 text-xs bg-white/[0.04] border border-white/[0.08] rounded-lg px-3 py-2 hover:border-violet-500/30 transition-colors w-full text-left"
+                            >
+                              <svg className="w-3.5 h-3.5 text-violet-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                              <span className="text-violet-300 font-medium">{TOOL_LABELS[tc.name] || tc.name}</span>
+                              <span className="text-gray-600 truncate">{JSON.stringify(tc.input)}</span>
+                              <svg className={`w-3 h-3 text-gray-600 ml-auto shrink-0 transition-transform ${isExpanded ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                            </button>
+                            {isExpanded && (
+                              <pre className="mt-1 text-xs text-gray-500 bg-black/30 border border-white/[0.04] rounded-lg p-3 overflow-x-auto max-h-64 overflow-y-auto">
+                                {JSON.stringify(tc.result, null, 2)}
+                              </pre>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Response text */}
+                  <div className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">{msg.content}</div>
+                </div>
+              )}
+            </div>
+          ))}
+
+          {loading && (
+            <div className="mb-6 flex items-center gap-3">
+              <div className="flex items-center gap-2 text-xs text-violet-400 bg-white/[0.03] border border-white/[0.06] rounded-lg px-4 py-2.5">
+                <div className="flex gap-1">
+                  <div className="w-1.5 h-1.5 bg-violet-400 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
+                  <div className="w-1.5 h-1.5 bg-violet-400 rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
+                  <div className="w-1.5 h-1.5 bg-violet-400 rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
+                </div>
+                Agent is working...
+              </div>
+            </div>
+          )}
+
+          <div ref={endRef} />
+        </div>
+      </div>
+
+      {/* Input */}
+      <div className="border-t border-white/[0.06] px-6 py-4 shrink-0">
+        <div className="max-w-3xl mx-auto">
+          <div className="flex gap-3">
+            <textarea
+              ref={inputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Ask about employees, compensation, PTO, policies..."
+              rows={1}
+              className="flex-1 bg-white/[0.05] border border-white/[0.08] rounded-xl px-4 py-3 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-violet-500/50 resize-none"
+            />
+            <button
+              onClick={() => send()}
+              disabled={!input.trim() || loading}
+              className="bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white px-5 py-3 rounded-xl transition-colors text-sm font-semibold shrink-0"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+              Send
+            </button>
+          </div>
+          <p className="text-xs text-gray-700 mt-2 text-center">
+            Demo agent with synthetic HR data &middot; No real employee information
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      </div>
     </div>
   );
 }
