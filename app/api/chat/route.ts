@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   const MAX_ITERATIONS = 8;
   for (let i = 0; i < MAX_ITERATIONS; i++) {
     const response = await client.messages.create({
-      model: "claude-sonnet-4-6-20250514",
+      model: "claude-sonnet-4-20250514",
       max_tokens: 1024,
       system: SYSTEM_PROMPT,
       tools: toolDefinitions,
