@@ -28,11 +28,12 @@ export async function POST(req: Request) {
     content: m.content,
   }));
 
+  try {
   // Agent loop: keep calling tools until we get a final text response
   const MAX_ITERATIONS = 8;
   for (let i = 0; i < MAX_ITERATIONS; i++) {
     const response = await client.messages.create({
-      model: "claude-sonnet-4-20250514",
+      model: "claude-sonnet-4-6-20250514",
       max_tokens: 1024,
       system: SYSTEM_PROMPT,
       tools: toolDefinitions,
@@ -74,4 +75,9 @@ export async function POST(req: Request) {
     response: "I've gathered a lot of data but hit my processing limit. Here's what I found so far.",
     tool_calls: toolCalls,
   });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("Agent error:", message);
+    return Response.json({ error: message }, { status: 500 });
+  }
 }
