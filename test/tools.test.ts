@@ -79,6 +79,17 @@ describe("tools", () => {
     assert.deepEqual(flatten(org).sort(), active.filter((e) => e.department === "Engineering").map((e) => e.id).sort());
   });
 
+  it("finds a policy from a natural phrase, best match first", () => {
+    // A whole-phrase match found nothing here, and Claude told a user no promotion policy existed.
+    const found = call("search_policies", { query: "promotion policy" }).policies;
+
+    assert.equal(found[0].title, "Promotion and Leveling Framework");
+  });
+
+  it("returns nothing for a query that's only filler words", () => {
+    assert.equal(call("search_policies", { query: "what is our policy" }).count, 0);
+  });
+
   it("finds policies by keyword", () => {
     assert.ok(call("search_policies", { query: "remote" }).policies.some((p: Any) => p.title === "Remote Work Policy"));
   });

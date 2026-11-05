@@ -112,6 +112,8 @@ export const toolDefinitions: Anthropic.Tool[] = [
   },
 ];
 
+const POLICY_STOPWORDS = new Set(["policy", "policies", "the", "and", "our", "what", "for", "about"]);
+
 function matchesQuery(emp: Employee, query: string): boolean {
   const q = query.toLowerCase();
   return (
@@ -239,9 +241,20 @@ export function executeTool(name: string, input: Record<string, unknown>): unkno
     }
 
     case "search_policies": {
-      const query = (input.query as string).toLowerCase();
-      const matches = policies.filter((p) => p.title.toLowerCase().includes(query) || p.content.toLowerCase().includes(query) || p.category.toLowerCase().includes(query));
-      return { count: matches.length, policies: matches.map((p) => ({ id: p.id, title: p.title, category: p.category, content: p.content })) };
+      // Match words, not the whole phrase: "promotion policy" should find the Promotion framework.
+      const terms = (input.query as string)
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length > 2 && !POLICY_STOPWORDS.has(t));
+      const scored = policies
+        .map((p) => {
+          const haystack = `${p.title} ${p.category} ${p.content}`.toLowerCase();
+          const title = p.title.toLowerCase();
+          return { p, score: terms.reduce((n, t) => n + (title.includes(t) ? 3 : haystack.includes(t) ? 1 : 0), 0) };
+        })
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score);
+      return { count: scored.length, policies: scored.map(({ p }) => ({ id: p.id, title: p.title, category: p.category, content: p.content })) };
     }
 
     case "get_org_chart": {
