@@ -207,9 +207,9 @@ export function executeTool(name: string, input: Record<string, unknown>): unkno
         const factors: string[] = [];
         const tenure = (Date.now() - new Date(emp.start_date).getTime()) / (365.25 * 86400000);
         if (emp.last_review_score < 3.0) factors.push(`Low review score (${emp.last_review_score})`);
-        if (emp.pto_used <= 2 && tenure > 1) factors.push(`Very low PTO usage (${emp.pto_used} days) — possible burnout`);
-        if (tenure > 3 && emp.level.startsWith("IC") && parseInt(emp.level.slice(2)) <= 2) factors.push(`${Math.round(tenure)}yr tenure at ${emp.level} — may feel stuck`);
-        if (emp.pto_balance <= 3 && emp.pto_used >= 15) factors.push(`High PTO consumption (${emp.pto_used} days used) — possible disengagement`);
+        if (emp.pto_used <= 2 && tenure > 1) factors.push(`Very low PTO usage (${emp.pto_used} days), possible burnout`);
+        if (tenure > 3 && emp.level.startsWith("IC") && parseInt(emp.level.slice(2)) <= 2) factors.push(`${Math.round(tenure)}yr tenure at ${emp.level}, may feel stuck`);
+        if (emp.pto_balance <= 3 && emp.pto_used >= 15) factors.push(`High PTO consumption (${emp.pto_used} days used), possible disengagement`);
         if (factors.length > 0) {
           risks.push({
             employee: { id: emp.id, name: emp.name, department: emp.department, role: emp.role },

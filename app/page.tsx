@@ -3,7 +3,14 @@
 import { useState, useRef, useEffect } from "react";
 
 type ToolCall = { name: string; input: Record<string, unknown>; result: unknown };
-type Message = { role: "user" | "assistant"; content: string; tool_calls?: ToolCall[] };
+type Message = {
+  role: "user" | "assistant";
+  content: string;
+  tool_calls?: ToolCall[];
+  engine?: "claude" | "demo";
+  notice?: string | null;
+  failed?: boolean;
+};
 
 const TOOL_LABELS: Record<string, string> = {
   search_employees: "Employee Search",
@@ -43,7 +50,9 @@ export default function Home() {
     setInput("");
 
     const userMsg: Message = { role: "user", content: msg };
-    const updated = [...messages, userMsg];
+    // Drop a failed exchange so the history alternates cleanly.
+    const kept = messages.filter((m, i) => !m.failed && !messages[i + 1]?.failed);
+    const updated = [...kept, userMsg];
     setMessages(updated);
     setLoading(true);
 
@@ -56,13 +65,16 @@ export default function Home() {
         }),
       });
       const data = await res.json();
-      if (data.error) {
-        setMessages([...updated, { role: "assistant", content: `Error: ${data.error}` }]);
+      if (!res.ok || data.error) {
+        setMessages([...updated, { role: "assistant", content: `Error: ${data.error ?? res.status}`, failed: true }]);
       } else {
-        setMessages([...updated, { role: "assistant", content: data.response, tool_calls: data.tool_calls }]);
+        setMessages([
+          ...updated,
+          { role: "assistant", content: data.response, tool_calls: data.tool_calls, engine: data.engine, notice: data.notice },
+        ]);
       }
     } catch {
-      setMessages([...updated, { role: "assistant", content: "Failed to reach the agent. Please try again." }]);
+      setMessages([...updated, { role: "assistant", content: "Failed to reach the agent. Please try again.", failed: true }]);
     }
     setLoading(false);
   };
@@ -84,12 +96,12 @@ export default function Home() {
           </div>
           <div>
             <h1 className="text-sm font-bold text-white">HR Operations Agent</h1>
-            <p className="text-xs text-gray-600">Acme Corp &middot; 30 employees &middot; 8 tools</p>
+            <p className="text-xs text-gray-600">Acme Corp (fictional) &middot; 30 employees &middot; 8 tools</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-600 border border-white/[0.06] rounded-full px-3 py-1">Powered by Claude</span>
-        </div>
+        <a href="https://github.com/Gramman87/hr-agentic-workflow" target="_blank" rel="noopener noreferrer" className="text-xs text-gray-600 hover:text-white transition-colors border border-white/[0.06] rounded-full px-3 py-1">
+          View source
+        </a>
       </header>
 
       {/* Messages */}
@@ -159,6 +171,12 @@ export default function Home() {
 
                   {/* Response text */}
                   <div className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">{msg.content}</div>
+                  {msg.engine && (
+                    <p className="text-xs text-gray-600">
+                      {msg.engine === "claude" ? "Answered by Claude" : "Rule-based demo"}
+                      {msg.notice && <span className="text-amber-300/80"> &middot; {msg.notice}</span>}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
