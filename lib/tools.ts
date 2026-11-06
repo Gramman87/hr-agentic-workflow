@@ -7,6 +7,19 @@ export type ToolResult = {
   result: unknown;
 };
 
+const MAX_BATCH = 20;
+
+function employeeDetails(emp: Employee) {
+  const manager = emp.manager_id ? employees.find((e) => e.id === emp.manager_id) : null;
+  const reports = employees.filter((e) => e.manager_id === emp.id);
+  return {
+    ...emp,
+    manager: manager ? { id: manager.id, name: manager.name, role: manager.role } : null,
+    direct_reports: reports.map((r) => ({ id: r.id, name: r.name, role: r.role })),
+    tenure_years: Math.round(((Date.now() - new Date(emp.start_date).getTime()) / (365.25 * 86400000)) * 10) / 10,
+  };
+}
+
 export const toolDefinitions: Anthropic.Tool[] = [
   {
     name: "search_employees",
@@ -26,13 +39,19 @@ export const toolDefinitions: Anthropic.Tool[] = [
   {
     name: "get_employee_details",
     description:
-      "Get full details for a specific employee by ID, including compensation, PTO, performance, and reporting chain.",
+      "Get full details for one or more employees by ID, including compensation, PTO, performance, and reporting chain. To look up several people, pass all their IDs in employee_ids in a single call rather than calling once per person.",
     input_schema: {
       type: "object" as const,
       properties: {
-        employee_id: { type: "string", description: "The employee ID (e.g. E001)" },
+        employee_id: { type: "string", description: "One employee ID (e.g. E001)" },
+        employee_ids: {
+          type: "array",
+          items: { type: "string" },
+          maxItems: MAX_BATCH,
+          description: `Several employee IDs to look up at once, up to ${MAX_BATCH}`,
+        },
       },
-      required: ["employee_id"],
+      required: [],
     },
   },
   {
@@ -141,16 +160,21 @@ export function executeTool(name: string, input: Record<string, unknown>): unkno
     }
 
     case "get_employee_details": {
+      if (Array.isArray(input.employee_ids)) {
+        const ids = input.employee_ids as unknown[];
+        if (ids.length === 0) return { error: "employee_ids is empty" };
+        if (ids.length > MAX_BATCH) return { error: `Look up at most ${MAX_BATCH} employees per call` };
+        const found = ids.flatMap((id) => {
+          const emp = employees.find((e) => e.id === id);
+          return emp ? [employeeDetails(emp)] : [];
+        });
+        const not_found = ids.filter((id) => !employees.some((e) => e.id === id));
+        return { count: found.length, employees: found, not_found };
+      }
+      if (typeof input.employee_id !== "string") return { error: "Provide employee_id or employee_ids" };
       const emp = employees.find((e) => e.id === input.employee_id);
       if (!emp) return { error: `Employee ${input.employee_id} not found` };
-      const manager = emp.manager_id ? employees.find((e) => e.id === emp.manager_id) : null;
-      const reports = employees.filter((e) => e.manager_id === emp.id);
-      return {
-        ...emp,
-        manager: manager ? { id: manager.id, name: manager.name, role: manager.role } : null,
-        direct_reports: reports.map((r) => ({ id: r.id, name: r.name, role: r.role })),
-        tenure_years: Math.round((Date.now() - new Date(emp.start_date).getTime()) / (365.25 * 86400000) * 10) / 10,
-      };
+      return employeeDetails(emp);
     }
 
     case "get_department_summary": {

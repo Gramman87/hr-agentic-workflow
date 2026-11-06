@@ -95,6 +95,30 @@ describe("tools", () => {
   });
 });
 
+describe("get_employee_details", () => {
+  it("still looks up one person by employee_id", () => {
+    const one = call("get_employee_details", { employee_id: "E001" });
+
+    assert.equal(one.name, employees[0].name);
+    assert.ok("tenure_years" in one);
+  });
+
+  it("looks up several people in one call, in the order asked", () => {
+    const result = call("get_employee_details", { employee_ids: ["E003", "E001", "E999"] });
+
+    assert.equal(result.count, 2);
+    assert.deepEqual(result.employees.map((e: Any) => e.id), ["E003", "E001"]);
+    assert.deepEqual(result.not_found, ["E999"]);
+    assert.deepEqual(result.employees[1], call("get_employee_details", { employee_id: "E001" }));
+  });
+
+  it("refuses an empty or oversized batch, and a call with no IDs", () => {
+    assert.equal(runTool("get_employee_details", { employee_ids: [] }).isError, true);
+    assert.equal(runTool("get_employee_details", { employee_ids: Array(21).fill("E001") }).isError, true);
+    assert.equal(runTool("get_employee_details", {}).isError, true);
+  });
+});
+
 describe("runTool", () => {
   it("turns missing input into an error result instead of throwing", () => {
     for (const [name, input] of [
