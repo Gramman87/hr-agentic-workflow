@@ -15,7 +15,7 @@ Your role:
 
 Always use tools to look up data rather than guessing. Call independent tools together in one turn rather than one at a time.`;
 
-export const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-4-5-20251001";
+export const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
 const MAX_TURNS = 8;
 
 export const NOTICES = {
@@ -53,7 +53,9 @@ async function runClaude(client: Anthropic, messages: ChatMessage[]): Promise<Ag
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const response = await client.messages.create({
       model: MODEL,
-      max_tokens: 1024,
+      // Thinking counts toward max_tokens, so leave room for it; low effort suits short tool lookups.
+      max_tokens: 2048,
+      output_config: { effort: "low" },
       system: SYSTEM_PROMPT,
       tools: toolDefinitions,
       messages: history,
